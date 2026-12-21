@@ -1,0 +1,39 @@
+# Baseline config. "(paper)" = value taken from Ruffini et al. 2026,
+# "(assumed)" = NOT stated in the paper -- tune it or replace it with the authors' value.
+data:
+  dir: data/synthetic            # folder with clinical.csv, ct.npz, wsi.npz
+  clinical_csv: clinical.csv
+  id_col: patient_id
+  time_col: os_time              # overall survival time
+  event_col: os_event            # 1 = death, 0 = censored
+  numeric: [age, weight, rt_dose, pdl1]
+  categorical: [sex, smoking, ecog, stage]   # ECOG/stage treated as categorical (assumed; paper integer-encodes them)
+  vectors:
+    ct:  {file: ct.npz,  dim: 2048, n_tokens: 32}   # Merlin vector, 2048-d (paper); chunking into 32 tokens (assumed)
+    wsi: {file: wsi.npz, dim: 768,  n_tokens: 12}   # TITAN slide vector, 768-d (paper); 12 tokens (assumed)
+
+modalities: [clinical, ct, wsi]  # remove one to run a bimodal experiment
+
+model:
+  d_model: 64                    # (assumed)
+  heads: 4                       # (assumed)
+  layers: 2                      # (assumed)
+  dropout: 0.1                   # (assumed)
+  odst:        {num_trees: 64, depth: 4, tree_dim: 1}   # per-modality ODST (assumed)
+  fusion_odst: {num_trees: 64, depth: 4, tree_dim: 1}   # multimodal ODST   (assumed)
+
+train:
+  n_folds: 5                     # 5-fold CV, same folds for all experiments (paper)
+  seed: 42
+  val_fraction: 0.15             # inner validation split for early stopping (assumed)
+  lr: 1.0e-3                     # (assumed)
+  weight_decay: 1.0e-4           # (assumed)
+  batch_size: 64                 # (assumed)
+  max_epochs: 150                # (assumed)
+  patience: 20                   # (assumed)
+
+eval:
+  masking_fractions: [0.0, 0.25, 0.5, 0.75, 1.0]
+
+run:
+  folds_file: runs/folds.json

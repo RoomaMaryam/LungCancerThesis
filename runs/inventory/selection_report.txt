@@ -1,0 +1,47 @@
+patients: 211
+series folders: 1349 | empty: 593
+patients with a usable CT : 121
+patients with a usable PET: 111
+CT and PET both: 105 | CT only: 16 | PET only: 6 | neither: 84
+chosen CT study date == table CT Date: 62 / 121
+patients with NO usable CT that have empty series folders (download problem?): 90
+
+chosen CT descriptions:
+ct_desc
+THIN LUNG WINDOW          20
+Thorax  1.0  B45f         13
+CT FUSION                  9
+Chest  1.0  B45f           7
+.625 mm Chest              6
+CT_SLICES                  6
+CT Thick Axials 2.5mm      5
+LUNG 1MM B45               4
+1.25MM CHEST BONE          4
+THINS                      4
+LUNG 1MM B45f              4
+1.25MM CHEST BONE PLUS     3
+
+chosen PET descriptions:
+pet_desc
+WB MAC P690         21
+TORSO_3D_AC         18
+AXIAL PET           17
+WB MAC P600         15
+PET_BODY_CTAC       12
+3D-RAMLA             5
+WB 3D MAC            4
+LOR-RAMLA            3
+PET_CT_BODY_CTAC     2
+PET WB               2
+PET AC 2D            2
+PET_2D_AC            1
+
+CT slices:
+count    121.0
+mean     295.1
+std      108.9
+min       43.0
+25%      247.0
+50%      287.0
+75%      327.0
+max      636.0

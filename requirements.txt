@@ -1,0 +1,10 @@
+torch>=2.2
+numpy
+pandas
+scikit-learn
+scikit-survival
+pyyaml
+pytest
+# only for the feature-extraction scripts (scripts/extract_*.py):
+# SimpleITK
+# merlin-vlm

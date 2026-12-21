@@ -1,0 +1,66 @@
+patients: 211
+series folders: 1349 | empty: 0
+patients with a usable CT : 209
+patients with a usable PET: 199
+CT and PET both: 198 | CT only: 11 | PET only: 1 | neither: 1
+chosen CT study date == table CT Date: 111 / 209
+patients with NO usable CT that have empty series folders (download problem?): 0
+patients whose ONLY usable CT / PET is dated after surgery (set to missing): 1 / 1
+CT days before surgery (chosen):
+count    209.0
+mean      51.5
+std       59.3
+min        1.0
+25%       21.0
+50%       39.0
+75%       67.0
+max      612.0
+PET days before surgery (chosen):
+count    199.0
+mean      40.9
+std       46.2
+min        1.0
+25%       16.0
+50%       30.0
+75%       51.5
+max      438.0
+
+chosen CT descriptions:
+ct_desc
+THIN LUNG WINDOW          47
+Thorax  1.0  B45f         16
+CT FUSION                 16
+CT_SLICES                 14
+CT Thick Axials 2.5mm     10
+Chest  1.0  B45f          10
+1.25MM CHEST BONE          8
+1.25MM CHEST BONE PLUS     7
+LUNG 1MM B45f              6
+.625 mm Chest              6
+THINS                      5
+LUNG 1MM B45               4
+
+chosen PET descriptions:
+pet_desc
+TORSO_3D_AC       53
+WB MAC P690       34
+AXIAL PET         25
+WB MAC P600       22
+PET_BODY_CTAC     13
+WB 3D MAC         13
+3D-RAMLA           5
+PET WB             5
+PET AC 2D          4
+PET WB HD (AC)     3
+LOR-RAMLA          3
+PET AC 2D WB       2
+
+CT slices:
+count    209.0
+mean     287.4
+std       92.9
+min      112.0
+25%      247.0
+50%      269.0
+75%      313.0
+max      636.0

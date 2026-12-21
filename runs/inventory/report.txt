@@ -1,0 +1,142 @@
+====================================================================== 
+IMAGES
+ ======================================================================
+patients (folders): 211 | studies: 394 | series: 1349
+series per modality: {'UNREADABLE': 597, 'CT': 435, 'PT': 242, 'SEG': 75}
+series that could not be read: 593
+patients with at least one CT series: 126
+patients with at least one PT series: 114
+patients with at least one SEG series: 75
+patients with at least one RTSTRUCT series: 0
+patients with at least one SR series: 0
+
+CT series: number of slices (n_files) -> describe
+ count    435.0
+mean     215.4
+std      142.1
+min        1.0
+25%      119.0
+50%      240.0
+75%      299.0
+max      769.0
+
+CT slice thickness (mm), most common: {'3.75': 92, '1.0': 53, '1.25': 49, '2.0': 47, '0.9765620232': 40, '5.0': 38}
+
+CT series descriptions, most common: {'SCOUT': 42, 'CT FUSION': 40, 'CT_SLICES': 38, 'THIN LUNG WINDOW': 24, 'SAG CT': 21, 'COR CT': 18, 'coronals': 14, 'Thorax  1.0  B45f': 13, 'CT Images': 12, 'Topogram': 8}
+
+PT series descriptions, most common: {'AXIAL PET': 30, 'WB MAC P690': 21, 'SAG PET': 18, 'COR PET': 18, 'TORSO_3D_AC': 18, 'TORSO_3D_NAC': 17, 'WB NAC P690': 16, '3D-RAMLA': 15, 'WB MAC P600': 15, 'PET_BODY_CTAC': 13}
+
+studies per patient: {2: 183, 1: 28}
+CT series with <= 3 files (probably localizers): 64
+
+example rows:
+    patient                         study_folder                series_folder  n_files modality series_desc  slice_thickness pixel_spacing  rows  cols study_date                                                           error
+0  AMC-001  1994-04-30-PET_CT Lung Cancer-74760                1-SCOUT-96085        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+1  AMC-001  1994-04-30-PET_CT Lung Cancer-74760            3-CT FUSION-97864        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+2  AMC-001  1994-04-30-PET_CT Lung Cancer-74760          6-WB MAC P690-69577        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+3  AMC-001  1994-04-30-PET_CT Lung Cancer-74760          7-WB NAC P690-00278        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+4  AMC-001           1994-08-10-CT Thorax-65443  3-CHEST 1.25 MM SHARP-51907        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+5  AMC-001           1994-08-10-CT Thorax-65443          5397-coronals-13144        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+6  AMC-002           1992-02-18-CT THORAX-01630     3-Chest  1.0  B45f-08618        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+7  AMC-002           1992-02-18-CT THORAX-01630          5395-coronals-00215        0     None        None              NaN          None   NaN   NaN       None  FileNotFoundError: [Errno 2] No such file or directory: 'None'
+
+ ====================================================================== 
+CLINICAL TABLE
+ ======================================================================
+shape: (211, 40)
+columns: ['Case ID', 'Patient affiliation', 'Age at Histological Diagnosis', 'Weight (lbs)', 'Gender', 'Ethnicity', 'Smoking status', 'Pack Years', 'Quit Smoking Year', '%GG', 'Tumor Location (choice=RUL)', 'Tumor Location (choice=RML)', 'Tumor Location (choice=RLL)', 'Tumor Location (choice=LUL)', 'Tumor Location (choice=LLL)', 'Tumor Location (choice=L Lingula)', 'Tumor Location (choice=Unknown)', 'Histology ', 'Pathological T stage', 'Pathological N stage', 'Pathological M stage', 'Histopathological Grade', 'Lymphovascular invasion', 'Pleural invasion (elastic, visceral, or parietal)', 'EGFR mutation status', 'KRAS mutation status', 'ALK translocation status', 'Adjuvant Treatment', 'Chemotherapy', 'Radiation', 'Recurrence', 'Recurrence Location', 'Date of Recurrence', 'Date of Last Known Alive', 'Survival Status', 'Date of Death', 'Time to Death (days)', 'CT Date', 'Days between CT and surgery', 'PET Date']
+
+missing % per column:
+ Recurrence Location                                  74.4
+Date of Recurrence                                   74.4
+Date of Death                                        70.1
+Time to Death (days)                                 70.1
+Quit Smoking Year                                    48.8
+Pack Years                                           22.7
+Age at Histological Diagnosis                         0.0
+Case ID                                               0.0
+Smoking status                                        0.0
+Ethnicity                                             0.0
+Gender                                                0.0
+Weight (lbs)                                          0.0
+Patient affiliation                                   0.0
+%GG                                                   0.0
+Tumor Location (choice=RUL)                           0.0
+Tumor Location (choice=RML)                           0.0
+Tumor Location (choice=Unknown)                       0.0
+Histology                                             0.0
+Pathological T stage                                  0.0
+Pathological N stage                                  0.0
+Tumor Location (choice=RLL)                           0.0
+Tumor Location (choice=LUL)                           0.0
+Tumor Location (choice=LLL)                           0.0
+Tumor Location (choice=L Lingula)                     0.0
+Pleural invasion (elastic, visceral, or parietal)     0.0
+Lymphovascular invasion                               0.0
+Histopathological Grade                               0.0
+Pathological M stage                                  0.0
+Adjuvant Treatment                                    0.0
+EGFR mutation status                                  0.0
+ALK translocation status                              0.0
+KRAS mutation status                                  0.0
+Recurrence                                            0.0
+Radiation                                             0.0
+Chemotherapy                                          0.0
+Date of Last Known Alive                              0.0
+Survival Status                                       0.0
+CT Date                                               0.0
+Days between CT and surgery                           0.0
+PET Date                                              0.0
+
+first 3 rows:
+                                                                           0                         1                         2
+Case ID                                                             AMC-001                   AMC-002                   AMC-003
+Patient affiliation                                                Stanford                  Stanford                  Stanford
+Age at Histological Diagnosis                                            34                        33                        69
+Weight (lbs)                                                  Not Collected             Not Collected             Not Collected
+Gender                                                                 Male                    Female                    Female
+Ethnicity                                          Not Recorded In Database  Not Recorded In Database  Not Recorded In Database
+Smoking status                                                    Nonsmoker                 Nonsmoker                 Nonsmoker
+Pack Years                                                              NaN                       NaN                       NaN
+Quit Smoking Year                                                       NaN                       NaN                       NaN
+%GG                                                            Not Assessed              Not Assessed              Not Assessed
+Tumor Location (choice=RUL)                                       Unchecked                 Unchecked                 Unchecked
+Tumor Location (choice=RML)                                       Unchecked                 Unchecked                 Unchecked
+Tumor Location (choice=RLL)                                         Checked                 Unchecked                   Checked
+Tumor Location (choice=LUL)                                       Unchecked                 Unchecked                 Unchecked
+Tumor Location (choice=LLL)                                       Unchecked                   Checked                 Unchecked
+Tumor Location (choice=L Lingula)                                 Unchecked                 Unchecked                 Unchecked
+Tumor Location (choice=Unknown)                                   Unchecked                 Unchecked                 Unchecked
+Histology                                                    Adenocarcinoma            Adenocarcinoma            Adenocarcinoma
+Pathological T stage                                          Not Collected             Not Collected             Not Collected
+Pathological N stage                                          Not Collected             Not Collected             Not Collected
+Pathological M stage                                          Not Collected             Not Collected             Not Collected
+Histopathological Grade                                       Not Collected             Not Collected             Not Collected
+Lymphovascular invasion                                       Not Collected             Not Collected             Not Collected
+Pleural invasion (elastic, visceral, or parietal)             Not collected             Not collected             Not collected
+EGFR mutation status                                               Wildtype                  Wildtype                    Mutant
+KRAS mutation status                                                 Mutant                  Wildtype                  Wildtype
+ALK translocation status                                           Wildtype             Not collected                  Wildtype
+Adjuvant Treatment                                                       No                        No                        No
+Chemotherapy                                                             No                        No                        No
+Radiation                                                                No                        No                        No
+Recurrence                                                              yes                        no                        no
+Recurrence Location                                                 distant                       NaN                       NaN
+Date of Recurrence                                                10/7/1994                       NaN                       NaN
+Date of Last Known Alive                                           1/7/1997                 3/20/1992                 6/19/1996
+Survival Status                                                        Dead                     Alive                     Alive
+Date of Death                                                      1/7/1997                       NaN                       NaN
+Time to Death (days)                                                  872.0                       NaN                       NaN
+CT Date                                                           8/10/1994                 2/19/1992                 2/23/1995
+Days between CT and surgery                                               9                         3                        28
+PET Date                                                      Not Collected             Not Collected             Not Collected
+
+columns that look like survival/date information: ['Recurrence', 'Recurrence Location', 'Date of Recurrence', 'Date of Last Known Alive', 'Survival Status', 'Date of Death', 'Time to Death (days)', 'CT Date', 'PET Date']
+  value counts for 'Recurrence': {'no': np.int64(156), 'yes': np.int64(54), 'Not collected': np.int64(1)}
+  value counts for 'Recurrence Location': {nan: np.int64(157), 'distant': np.int64(37), 'regional': np.int64(10), 'local': np.int64(7)}
+  value counts for 'Survival Status': {'Alive': np.int64(148), 'Dead': np.int64(63)}
+
+guessed id column: Case ID | example ids: ['AMC-001', 'AMC-002', 'AMC-003', 'AMC-004', 'AMC-005']
+patients with images: 211 | rows in table: 211 | in both: 211
+in images but not in table (first 10): []
+in table but not in images (first 10): []

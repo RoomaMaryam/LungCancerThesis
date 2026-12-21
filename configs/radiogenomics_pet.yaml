@@ -1,0 +1,43 @@
+# NSCLC Radiogenomics: clinical + CT + PET.  "(assumed)" values: see default.yaml.
+data:
+  dir: data/radiogenomics        # folder with clinical.csv (made by scripts/prepare_clinical.py)
+  clinical_csv: clinical.csv
+  id_col: patient_id
+  time_col: os_time              # days from surgery
+  event_col: os_event            # 1 = death, 0 = censored
+  numeric: [age, weight_lbs, pack_years]
+  categorical: [sex, ethnicity, smoking, pct_gg, histology, t_stage, n_stage, m_stage, grade, lvi, pleural_inv, egfr, kras, alk, loc_rul, loc_rml, loc_rll, loc_lul, loc_lll, loc_lingula]
+  vectors:
+    ct:   {file: ct.npz,   dim: 2048, n_tokens: 32}
+    pet:  {file: pet.npz,  dim: auto, n_tokens: 4}      # 16 SUV features from scripts/extract_pet_features.py
+
+# Main thesis config: clinical + CT + PET (AIM dropped: only ~42 patients, ignored by the model).
+modalities: [clinical, ct, pet]
+
+
+model:
+  d_model: 64
+  heads: 4
+  layers: 2
+  dropout: 0.1
+  odst:        {num_trees: 64, depth: 4, tree_dim: 1}
+  fusion_odst: {num_trees: 64, depth: 4, tree_dim: 1}
+
+train:
+  n_folds: 5
+  seed: 42
+  val_fraction: 0.15
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  batch_size: 32                 # small cohort (211 patients)
+  max_epochs: 150
+  patience: 20
+  modality_dropout: 0.0          # hide each modality of each patient with prob p while training (0 = off; run_all.py sets it per experiment)
+                                 # per-modality also possible: {clinical: 0.4, ct: 0.2, text: 0.2}
+  aux_weight: 0.0                # weight of the per-modality auxiliary Cox losses (0 = off; run_all.py sets it per experiment)
+
+eval:
+  masking_fractions: [0.0, 0.25, 0.5, 0.75, 1.0]
+
+run:
+  folds_file: runs/folds.json
