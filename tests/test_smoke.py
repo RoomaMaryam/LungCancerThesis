@@ -97,7 +97,7 @@ def test_folds_identical_across_calls(setup):
     assert all((a[1] == b[1]).all() for a, b in zip(f1, f2))
 
 
-@pytest.mark.parametrize("mode", ["unimodal:clinical", "unimodal:wsi", "intermediate", "early", "late"])
+@pytest.mark.parametrize("mode", ["unimodal:clinical", "unimodal:wsi", "intermediate", "joint", "early", "frozen_odst", "late", "late_z"])
 def test_every_mode_runs(setup, mode):
     root, cfg = setup
     res = run(cfg, mode, f"runs/{mode.replace(':', '_')}", masking=(mode == "intermediate"), root=root)
@@ -157,7 +157,7 @@ def test_resolve_vector_dims_auto(setup):
 def test_intermediate_with_modality_dropout_and_imputed_baseline_run(setup):
     root, cfg = setup
     cfg = {**cfg, "train": {**cfg["train"], "modality_dropout": {"clinical": 0.4, "ct": 0.3, "wsi": 0.3}}}
-    r1 = run(cfg, "intermediate", "runs/inter_md", masking=True, root=root)
+    r1 = run(cfg, "joint", "runs/inter_md", masking=True, root=root)
     r2 = run(cfg, "imputed", "runs/imputed", masking=True, root=root)
     for r in (r1, r2):
         assert np.isfinite(r["summary"]["c_index"]["mean"])
@@ -200,11 +200,11 @@ def test_repeats_aux_and_subsets_run_and_compare(setup):
     root, cfg = setup
     cfg = {**cfg, "modalities": ["clinical", "ct"],
            "train": {**cfg["train"], "aux_weight": 0.5, "modality_dropout": 0.3}}
-    r1 = run(cfg, "intermediate", "runs/rep_aux", masking=True, root=root, repeats=2, subsets=True)
+    r1 = run(cfg, "joint", "runs/rep_aux", masking=True, root=root, repeats=2, subsets=True)
     assert len(r1["folds"]) == 2 * cfg["train"]["n_folds"] and len(r1["subsets"]) == len(r1["folds"])
     assert {f["rep"] for f in r1["folds"]} == {0, 1}
     cfg0 = {**cfg, "train": {**cfg["train"], "aux_weight": 0.0, "modality_dropout": 0.0}}
-    run(cfg0, "intermediate", "runs/rep_plain", masking=True, root=root, repeats=2, subsets=True)
+    run(cfg0, "joint", "runs/rep_plain", masking=True, root=root, repeats=2, subsets=True)
     script = ROOT / "scripts/compare_runs.py"
     out = subprocess.run([sys.executable, str(script), "--ref", "rep_plain", "--out", str(root / "cmp.md"),
                           str(root / "runs/rep_plain"), str(root / "runs/rep_aux")],
@@ -256,3 +256,61 @@ def test_m3net2_trains_predicts_incomplete_patients_and_masking(setup):
     risk, paths, avail = net.parts(b)
     assert risk.shape == (len(tr),) and set(paths) == set(mods)
     assert torch.isfinite(net.loss(b)) and net.loss(b).requires_grad
+
+
+# ------------------------------------------- fusion definitions as in the published paper
+from lungmm.fusion import build_early  # noqa: E402
+from lungmm.train import LateEnsemble  # noqa: E402
+
+
+def _fold(setup):
+    root, cfg = setup
+    rec = load_records(cfg["data"], root)
+    tr, _, te, info = build_fold(rec, np.arange(60), np.arange(60, 90), cfg)
+    return cfg, tr, te, info
+
+
+def test_early_fusion_is_one_encoder_over_all_tokens_and_respects_missingness(setup):
+    cfg, tr, te, info = _fold(setup)
+    mods = ["clinical", "ct", "wsi"]
+    net = build_early(mods, cfg, info).eval()
+    sizes = [build_unimodal(m, cfg, info).naim.tokenizer(te.t)[0].shape[1] for m in mods]
+    assert net.naim.tokenizer(te.t)[0].shape[1] == sum(sizes)  # one joint token sequence
+    b = {k: v.clone() for k, v in te.t.items()}
+    b["ct_missing"][:] = True  # whole CT absent for everybody
+    b2 = {k: v.clone() for k, v in b.items()}
+    b2["ct"] = torch.randn_like(b2["ct"]) * 100  # garbage under the mask must not matter
+    with torch.no_grad():
+        r1, r2 = net(b), net(b2)
+    assert torch.isfinite(r1).all() and torch.allclose(r1, r2, atol=1e-5)
+
+
+def test_intermediate_is_frozen_encoders_plus_fc_third_head(setup):
+    cfg, tr, te, info = _fold(setup)
+    enc = {m: build_unimodal(m, cfg, info) for m in ("clinical", "ct", "wsi")}
+    latent = sum(e.latent_dim for e in enc.values())
+    net = MultimodalNet(enc, cfg["model"]["fusion_odst"], freeze_encoders=True, head="fc_odst")
+    assert net.down.out_features == latent // 3 and net.fusion.in_features == latent // 3
+    assert not any(p.requires_grad for p in net.encoders.parameters())
+    assert all(p.requires_grad for p in list(net.down.parameters()) + list(net.fusion.parameters()))
+    net.train()
+    assert not net.encoders.training  # frozen encoders stay in eval mode
+    assert torch.isfinite(net(te.t)).all()
+
+
+def test_late_rank_scores_are_percentiles(setup):
+    cfg, tr, te, info = _fold(setup)
+    nets = {m: build_unimodal(m, cfg, info) for m in ("clinical", "ct")}
+    out = LateEnsemble(nets, tr, "cpu", aggregate="rank").risk(te)
+    assert ((out >= 0) & (out <= 1)).all()
+
+
+def test_same_family_oracle_gap_section(setup):
+    root, cfg = setup
+    run(cfg, "intermediate", "runs/fam", masking=True, root=root)
+    cfg_wo = {**cfg, "modalities": ["clinical", "ct"]}  # same architecture, trained without WSI
+    run(cfg_wo, "intermediate", "runs/fam_wo_wsi", masking=False, root=root)
+    out = subprocess.run([sys.executable, str(ROOT / "scripts/compare_runs.py"), "--ref", "fam", "--out", str(root / "cmp2.md"),
+                          str(root / "runs/fam"), str(root / "runs/fam_wo_wsi")],
+                         capture_output=True, text=True, check=True).stdout
+    assert "2c. SAME-FAMILY" in out and "| fam | wsi |" in out

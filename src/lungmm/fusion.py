@@ -1,12 +1,17 @@
 """Unimodal NAIM+ODST encoders and the fusion variants of Ruffini et al. 2026.
 
-From the paper (Sec. 5.1):
-  * each modality: NAIM encoder -> ODST -> latent vector h_i
-  * intermediate fusion "ConcatODST": concat(h_i) -> multimodal ODST -> FC -> risk,
-    encoders trained jointly with the fusion head
-  * early fusion "ConcatODST*": same, but the unimodal encoders are frozen
-  * late fusion "NAIM+ODST^n": n unimodal models, risk scores aggregated
-    (aggregation rule NOT stated -> we z-score and average, see train.LateEnsemble)
+Fusion definitions, following the PUBLISHED paper (npj Digit. Med. 9:776, Results + Methods) and its public code:
+  * each modality: NAIM encoder -> ODST -> latent vector h_i (+ FC head = unimodal risk)
+  * EARLY fusion: the tokens of ALL modalities go into ONE NAIM encoder -> ODST -> FC, trained end-to-end
+    (paper: "concatenates the embeddings of all available modalities and feeds the joint vector into NAIM+ODST").
+    Here: `JointTokenizer` (one token set per modality, missing tokens masked) + `build_early`.
+  * INTERMEDIATE fusion "ConcatODST" (paper's best): the unimodal encoders are PRETRAINED ON THE SAME FOLD, their FC
+    heads removed and they are FROZEN; h_i are concatenated -> FC down to 1/3 of the input -> ODST -> FC -> risk
+    (`MultimodalNet(..., freeze_encoders=True, head="fc_odst")`).
+  * LATE fusion "NAIM+ODST^n": n independent unimodal models, scores combined at decision level (rank-based in the paper).
+Our own extra variant (NOT in the paper): JOINT = ConcatODST with encoders trained together with the fusion head
+(`MultimodalNet(..., freeze_encoders=False)`, head "odst"). It was called "intermediate" in earlier runs (s1-s6).
+Not stated in the paper (our assumptions): no activation between the 1/3 FC layer and the ODST.
 """
 from __future__ import annotations
 
@@ -39,14 +44,23 @@ class UnimodalNet(nn.Module):
 class MultimodalNet(nn.Module):
     """ConcatODST. `freeze_encoders=True` gives the early-fusion variant."""
 
-    def __init__(self, encoders: dict[str, UnimodalNet], fusion_odst_cfg: dict, freeze_encoders=False):
+    def __init__(self, encoders: dict[str, UnimodalNet], fusion_odst_cfg: dict, freeze_encoders=False, head="odst"):
+        """head="odst": concat -> ODST -> FC (earlier runs).  head="fc_odst" (paper): concat -> FC(in/3) -> ODST -> FC."""
         super().__init__()
+        if head not in ("odst", "fc_odst"):
+            raise ValueError(f"unknown fusion head {head}")
         self.encoders = nn.ModuleDict(encoders)
         self.freeze_encoders = freeze_encoders
         if freeze_encoders:
             for p in self.encoders.parameters():
                 p.requires_grad_(False)
         latent = sum(e.latent_dim for e in encoders.values())
+        if head == "fc_odst":
+            down = max(1, latent // 3)
+            self.down = nn.Linear(latent, down)
+            latent = down
+        else:
+            self.down = nn.Identity()
         self.fusion = ODST(latent, fusion_odst_cfg["num_trees"], fusion_odst_cfg["depth"],
                            fusion_odst_cfg["tree_dim"])
         self.head = nn.Linear(self.fusion.out_dim, 1)
@@ -59,14 +73,14 @@ class MultimodalNet(nn.Module):
 
     def forward(self, batch):
         h = torch.cat([enc.encode(batch) for enc in self.encoders.values()], dim=1)
-        return self.head(self.fusion(h)).squeeze(-1)
+        return self.head(self.fusion(self.down(h))).squeeze(-1)
 
     def forward_aux(self, batch):
         """(fused risk, {modality: risk from that modality's OWN head}). Used for the auxiliary
         per-modality Cox loss (deep supervision) that forces every encoder to be predictive on its own,
         which counters 'modality dominance' (the model relying on clinical only)."""
         latents = {m: enc.encode(batch) for m, enc in self.encoders.items()}
-        risk = self.head(self.fusion(torch.cat(list(latents.values()), dim=1))).squeeze(-1)
+        risk = self.head(self.fusion(self.down(torch.cat(list(latents.values()), dim=1)))).squeeze(-1)
         return risk, {m: self.encoders[m].head(z).squeeze(-1) for m, z in latents.items()}
 
 
@@ -120,12 +134,32 @@ class M3Net2Net(nn.Module):
         return loss
 
 
-def build_unimodal(modality: str, cfg: dict, info: dict) -> UnimodalNet:
-    mcfg = cfg["model"]
-    d = mcfg["d_model"]
+def build_tokenizer(modality: str, cfg: dict, info: dict) -> nn.Module:
+    d = cfg["model"]["d_model"]
     if modality == "clinical":
-        tok = TabularTokenizer(info["n_num"], info["cat_cards"], d)
-    else:
-        v = cfg["data"]["vectors"][modality]
-        tok = VectorTokenizer(modality, v["dim"], v["n_tokens"], d)
-    return UnimodalNet(modality, tok, mcfg)
+        return TabularTokenizer(info["n_num"], info["cat_cards"], d)
+    v = cfg["data"]["vectors"][modality]
+    return VectorTokenizer(modality, v["dim"], v["n_tokens"], d)
+
+
+def build_unimodal(modality: str, cfg: dict, info: dict) -> UnimodalNet:
+    return UnimodalNet(modality, build_tokenizer(modality, cfg, info), cfg["model"])
+
+
+class JointTokenizer(nn.Module):
+    """EARLY fusion: the tokens of every modality side by side in ONE sequence (and one missing mask), so a single
+    NAIM encoder attends across modalities. A missing modality = all of its tokens masked (never imputed)."""
+
+    def __init__(self, tokenizers: dict[str, nn.Module]):
+        super().__init__()
+        self.tokenizers = nn.ModuleDict(tokenizers)
+
+    def forward(self, batch):
+        parts = [t(batch) for t in self.tokenizers.values()]
+        return torch.cat([p[0] for p in parts], 1), torch.cat([p[1] for p in parts], 1)
+
+
+def build_early(mods: list[str], cfg: dict, info: dict) -> UnimodalNet:
+    """Paper's early fusion: one NAIM+ODST on the joint token sequence, trained end-to-end."""
+    tok = JointTokenizer({m: build_tokenizer(m, cfg, info) for m in mods})
+    return UnimodalNet("early", tok, cfg["model"])

@@ -10,6 +10,7 @@ Tables written to <out> (default runs/comparison.md) and printed:
      folds/repeats it stays conservative, so a big p-value means "cannot tell", NOT "no difference".
   2. Modality masking: C-index with 0 % / 100 % of the test patients having the modality removed, and the drop.
   2b. Oracle gap (needs runs named <model>_wo_<modality>, made by run_all.py).
+  2c. SAME-FAMILY oracle gap: run X vs run X_wo_<modality> (same architecture), with a paired corrected p-value.
   3. 'Only these modalities are present' scores (needs runs made with --subsets).
 All runs must use the same folds (same --repeats and seeds), which is the default.
 """
@@ -108,6 +109,28 @@ def main():
                 o = max(oracles[m], key=lambda x: x["summary"]["c_index"]["mean"])
                 ov = o["summary"]["c_index"]["mean"]
                 lines.append(f"| {r['name']} | {m} | {fmt(v1)} | {fmt(ov)} | {o['name']} | {'+' if v1 > ov else ''}{fmt(v1 - ov)} |")
+
+    # ---- 2c. SAME-FAMILY oracle gap: run "X" vs run "X_wo_<m>" (same architecture, trained without <m>)
+    fam = []
+    for r in runs:
+        if not r["masking"]:
+            continue
+        for m in r["masking"][0]:
+            o = next((x for x in runs if x["name"] == f"{r['name']}_wo_{m}"), None)
+            if o is not None and len(o["folds"]) == len(r["folds"]):
+                fr = list(r["masking"][0][m])
+                after = np.array([c[m][fr[-1]] for c in r["masking"]], dtype=float)
+                orc = np.array([f["c_index"] for f in o["folds"]], dtype=float)
+                ntr = np.array([f["n_train"] for f in r["folds"]], dtype=float)
+                nte = np.array([f["n_test"] for f in r["folds"]], dtype=float)
+                d, pv = corrected_t(after, orc, ntr, nte)
+                fam.append(f"| {r['name']} | {m} | {fmt(np.nanmean(after))} | {fmt(np.nanmean(orc))} | "
+                           f"{'+' if d > 0 else ''}{fmt(d)} | {pv:.3f} |")
+    if fam:
+        lines += ["", "## 2c. SAME-FAMILY oracle gap (run X with a modality removed vs run X_wo_<modality>, same architecture)", "",
+                  "Gap = removed-at-test minus trained-without. Paired per fold; p = Nadeau-Bengio corrected t-test for gap = 0.",
+                  "A large p means 'cannot tell the two apart', i.e. no evidence of a loss.", "",
+                  "| run | removed | after removal | oracle (same family) | gap | p |", "|---|---|---|---|---|---|", *fam]
 
     # ---- 3. subsets
     if any(r.get("subsets") for r in runs):

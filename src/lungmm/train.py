@@ -2,16 +2,20 @@
 
 Modes
   unimodal:<clinical|ct|wsi>  one NAIM+ODST model
-  intermediate                ConcatODST, encoders trained jointly   (paper's best fusion)
-  early                       ConcatODST*, encoders pre-trained then frozen
-  late                        unimodal models, risks z-scored and averaged
+  intermediate                paper's ConcatODST: unimodal encoders pre-trained on the fold, FROZEN, concat -> FC(1/3) -> ODST -> FC
+  early                       paper's early fusion: ONE NAIM+ODST on the tokens of all modalities, end-to-end
+  late                        unimodal models, risk RANKS averaged over the available modalities (paper: rank-based)
+  late_z                      same, z-scored risks instead of ranks (what runs s1-s6 called "late")
+  joint                       OUR variant: ConcatODST with encoders trained together with the fusion head
+                              (called "intermediate" in runs s1-s6; supports aux loss / modality dropout best)
+  frozen_odst                 frozen encoders, concat -> ODST -> FC (no 1/3 FC layer; called "early" in runs s1-s6)
   imputed                     IMPUTATION BASELINE: ConcatODST trained/tested on mean/mode-imputed data
   m3net2                      M3Net2 (Gao et al. 2020) fusion design: per-modality Dim-d features, per-path Cox losses,
                               combined path trained on complete patients only; train.m3net_dim sets Dim (default 5)
 
 Missing-modality training (thesis contribution): set  train.modality_dropout: 0.3  in the config
 (or --modality-dropout 0.3). A float applies to every modality, a dict {clinical: 0.4, ct: 0.2} sets it
-per modality. It is used by the fusion modes (intermediate / early) only; late fusion and unimodal models are unaffected.
+per modality. It is used by the fusion modes (intermediate / early / joint / frozen_odst) only; late fusion and unimodal models are unaffected.
 
 Usage
   python -m lungmm.train --config configs/default.yaml --mode intermediate --out runs/intermediate
@@ -29,7 +33,7 @@ import yaml
 from torch.utils.data import DataLoader
 
 from .data import MMDataset, build_fold, load_records, make_folds
-from .fusion import M3Net2Net, MultimodalNet, build_unimodal
+from .fusion import M3Net2Net, MultimodalNet, build_early, build_unimodal
 from .losses import cox_ph_loss
 from .metrics import evaluate, mean_sem
 from .missing import Imputer, batch_available, random_modality_dropout, resolve_vector_dims
@@ -66,21 +70,31 @@ class ImputedPredictor:
 
 
 class LateEnsemble:
-    """Average of per-modality risk scores (z-scored on TRAIN), over modalities present for each patient.
-    The paper does not state its aggregation rule; this is our choice."""
+    """Decision-level fusion: average of per-modality scores over the modalities present for each patient.
+    aggregate="rank" (default, as in the paper: "rank-based score aggregation"): each score is replaced by its
+    empirical percentile among the TRAIN scores of that modality. aggregate="z": z-score on TRAIN (runs s1-s6).
+    The exact rank formula is not given in the paper; the train-percentile is our reading."""
 
-    def __init__(self, nets: dict[str, torch.nn.Module], train_ds: MMDataset, device):
-        self.nets, self.device, self.stats = nets, device, {}
+    def __init__(self, nets: dict[str, torch.nn.Module], train_ds: MMDataset, device, aggregate: str = "rank"):
+        if aggregate not in ("rank", "z"):
+            raise ValueError(aggregate)
+        self.nets, self.device, self.stats, self.aggregate = nets, device, {}, aggregate
         for m, net in nets.items():
             r = predict_risk(net, train_ds, device)
-            self.stats[m] = (r.mean(), r.std() + 1e-8)
+            self.stats[m] = np.sort(r) if aggregate == "rank" else (r.mean(), r.std() + 1e-8)
+
+    def _norm(self, m: str, r: np.ndarray) -> np.ndarray:
+        if self.aggregate == "rank":
+            ref = self.stats[m]
+            return np.searchsorted(ref, r, side="right") / max(len(ref), 1)
+        mu, sd = self.stats[m]
+        return (r - mu) / sd
 
     def risk(self, ds: MMDataset) -> np.ndarray:
         num, den = np.zeros(len(ds)), np.zeros(len(ds))
         for m, net in self.nets.items():
-            mu, sd = self.stats[m]
             avail = ds.available(m).astype(float)
-            num += avail * (predict_risk(net, ds, self.device) - mu) / sd
+            num += avail * self._norm(m, predict_risk(net, ds, self.device))
             den += avail
         return num / np.maximum(den, 1.0)
 
@@ -204,9 +218,16 @@ def train_mode(mode: str, cfg: dict, tr, va, info, device):
         return FlatPredictor(kind, tr, sub or mods, tcfg["seed"])
     if mode.startswith("unimodal:"):
         return NetPredictor(unimodal(mode.split(":", 1)[1]), device)
-    if mode == "intermediate":
+    if mode == "joint":  # our variant (was "intermediate" in s1-s6): encoders trained together with the fusion head
         enc = {m: build_unimodal(m, cfg, info) for m in mods}
         net = MultimodalNet(enc, cfg["model"]["fusion_odst"], freeze_encoders=False)
+        return NetPredictor(fit(net, tr, va, tcfg, device, mods), device)
+    if mode == "intermediate":  # paper's ConcatODST: pretrained + frozen unimodal encoders, FC(1/3) -> ODST -> FC head
+        enc = {m: unimodal(m) for m in mods}
+        net = MultimodalNet(enc, cfg["model"]["fusion_odst"], freeze_encoders=True, head="fc_odst")
+        return NetPredictor(fit(net, tr, va, tcfg, device, mods), device)
+    if mode == "early":  # paper's early fusion: one NAIM+ODST over the tokens of all modalities
+        net = build_early(mods, cfg, info)
         return NetPredictor(fit(net, tr, va, tcfg, device, mods), device)
     if mode == "m3net2":  # Gao et al. 2020 fusion design, no modality dropout (it learns from natural missingness only)
         enc = {m: build_unimodal(m, cfg, info) for m in mods}
@@ -217,12 +238,12 @@ def train_mode(mode: str, cfg: dict, tr, va, info, device):
         enc = {m: build_unimodal(m, cfg, info) for m in mods}
         net = MultimodalNet(enc, cfg["model"]["fusion_odst"], freeze_encoders=False)
         return ImputedPredictor(fit(net, imp(tr), imp(va), tcfg, device), imp, device)
-    if mode == "early":
+    if mode == "frozen_odst":  # frozen encoders, concat -> ODST -> FC (was "early" in s1-s6)
         enc = {m: unimodal(m) for m in mods}
         net = MultimodalNet(enc, cfg["model"]["fusion_odst"], freeze_encoders=True)
         return NetPredictor(fit(net, tr, va, tcfg, device, mods), device)
-    if mode == "late":
-        return LateEnsemble({m: unimodal(m) for m in mods}, tr, device)
+    if mode in ("late", "late_z"):
+        return LateEnsemble({m: unimodal(m) for m in mods}, tr, device, aggregate="z" if mode == "late_z" else "rank")
     raise ValueError(f"unknown mode {mode}")
 
 
