@@ -3,3 +3,11 @@ data/
 runs/
 .pytest_cache/
 __pycache__/
+
+dataset/
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+*.egg-info/
